@@ -38,6 +38,7 @@ export type AppErrorCode =
 export type NotificationMessageKey =
   | 'generic_info'
   | 'transfer_submitted'
+  | 'transfer_check_validated'
   | 'transfer_approved'
   | 'transfer_completed'
   | 'transfer_rejected'
@@ -52,7 +53,8 @@ export type NotificationMessageKey =
   | 'kyc_resubmitted'
   | 'kyc_approved'
   | 'kyc_rejected'
-  | 'document_available';
+  | 'document_available'
+  | 'account_credited';
 
 export type LoanMotiveCode =
   | 'personal'

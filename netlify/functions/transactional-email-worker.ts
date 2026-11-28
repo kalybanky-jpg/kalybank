@@ -1,4 +1,8 @@
 import type { Config } from '@netlify/functions';
+import {
+  CLIENT_PUSH_SCHEDULED_BATCH_SIZE,
+  dispatchClientNotificationPushes,
+} from '../../lib/server/notification-push-dispatch';
 import { getTransactionalEmailConfig } from '../../lib/server/transactional-email';
 import {
   createTransactionalEmailPrivilegedClient,
@@ -43,6 +47,30 @@ export default async function transactionalEmailWorker(_request: Request) {
   const environment = netlifyEnvironment();
 
   try {
+    const pushPromise = dispatchClientNotificationPushes({
+      environment,
+      limit: CLIENT_PUSH_SCHEDULED_BATCH_SIZE,
+    })
+      .then((pushResult) => {
+        console.info(
+          JSON.stringify({
+            event: 'client_notification_push_worker_completed',
+            ...pushResult,
+          }),
+        );
+      })
+      .catch((pushError) => {
+        console.error(
+          JSON.stringify({
+            event: 'client_notification_push_worker_failed',
+            error:
+              pushError instanceof Error
+                ? pushError.message
+                : 'Erreur worker push non détaillée.',
+          }),
+        );
+      });
+
     const result = await dispatchTransactionalEmailBatch({
       client: createTransactionalEmailPrivilegedClient(environment),
       config: getTransactionalEmailConfig(environment),
@@ -51,6 +79,7 @@ export default async function transactionalEmailWorker(_request: Request) {
       providerTimeoutMs: TRANSACTIONAL_EMAIL_PROVIDER_TIMEOUT_MS,
       concurrency: TRANSACTIONAL_EMAIL_DISPATCH_CONCURRENCY,
     });
+    await pushPromise;
     const summary = {
       event:
         result.completionFailed === 0

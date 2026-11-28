@@ -49,9 +49,9 @@ test('le libellé du taux fixe du prêt vient du catalogue multilingue', async (
 
 test('toutes les notifications métier sont localisées sans exposer le texte d’audit', () => {
   const keys: NotificationMessageKey[] = [
-    'generic_info', 'transfer_submitted', 'transfer_approved', 'transfer_completed', 'transfer_rejected', 'transfer_failed',
+    'generic_info', 'transfer_submitted', 'transfer_check_validated', 'transfer_approved', 'transfer_completed', 'transfer_rejected', 'transfer_failed',
     'loan_submitted', 'loan_approved', 'loan_disbursed', 'loan_rejected', 'loan_failed',
-    'kyc_submitted', 'kyc_information_requested', 'kyc_resubmitted', 'kyc_approved', 'kyc_rejected', 'document_available',
+    'kyc_submitted', 'kyc_information_requested', 'kyc_resubmitted', 'kyc_approved', 'kyc_rejected', 'document_available', 'account_credited',
   ];
   for (const language of languages) for (const key of keys) {
     const copy = notificationCopy(language, key, {});

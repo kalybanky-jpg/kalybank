@@ -58,6 +58,8 @@ test('KYC JSON parsers return safe defaults and known evidence keys only', () =>
 test('notification JSON falls back to supported contracts', () => {
   assert.equal(parseNotificationMessageKey('unknown'), 'generic_info');
   assert.equal(parseNotificationMessageKey('loan_approved'), 'loan_approved');
+  assert.equal(parseNotificationMessageKey('transfer_check_validated'), 'transfer_check_validated');
+  assert.equal(parseNotificationMessageKey('account_credited'), 'account_credited');
   assert.deepEqual(parseNotificationMessageParams(['not-an-object']), {});
   assert.deepEqual(parseNotificationMessageParams({ amount: 12 }), { amount: 12 });
 });

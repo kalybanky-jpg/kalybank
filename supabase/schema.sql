@@ -1,8 +1,8 @@
 -- Monalyz DATABASE SCHEMA SNAPSHOT
 -- GENERATED FILE: run `npx bun run db:snapshot`; do not edit manually.
 -- remote-project-ref: qljqldhvbakornnpalua
--- migration-manifest-sha256: c16f6545d7c11f10c539c7ab00de496f7f3e6bd542fda142562098b832f6a644
--- migrations: 20260728060744_kaly_secure_external_financial_workflows.sql, 20260728061308_add_missing_foreign_key_indexes.sql, 20260728065832_rename_brand_to_monalyz.sql, 20260728092751_simplify_branch_manager_financial_workflows.sql, 20260728094442_add_outbox_claimed_by_index.sql, 20260728150934_add_profile_preferred_language.sql, 20260728151335_grant_profile_preferences_update.sql, 20260728173319_provision_demo_accounts.sql, 20260728183213_fix_demo_provisioner_uuid_literals.sql, 20260729115445_add_official_accounts_and_ledger.sql, 20260729115451_wire_ledger_to_financial_workflows.sql, 20260729115458_add_official_documents_and_demo_fixtures.sql, 20260730123059_automatic_account_numbers.sql, 20260730162101_kyc_workflow_and_internal_account.sql, 20260730170000_sequential_transfer_checks.sql, 20260731120000_user_localization_contract.sql, 20260801091705_configure_loan_products.sql, 20260801095428_dynamic_brand_settings.sql, 20260801163432_secure_brand_snapshot_function.sql, 20260803074608_scope_transactional_email_claims.sql, 20260803112108_harden_function_privileges_and_upload_staging.sql, 20260808112503_persist_signup_preferred_currency.sql, 20260808115958_add_tawk_support_backend.sql, 20260809080215_allow_demo_admin_email_changes.sql, 20260811060932_add_italian_dutch_customer_localization.sql, 20260811070824_guarded_client_data_purge.sql, 20260812144154_optional_transfer_validation_notes_and_progress_emails.sql, 20260817213814_release_test_client_identity_immediately.sql, 20260817233759_make_kyc_selfie_optional.sql, 20260906153000_transfer_control_fees.sql, 20260906180000_transfer_control_fees_modes.sql, 20260906183000_universal_transfer_control_fees.sql, 20260914230000_require_approved_kyc_for_loans.sql
+-- migration-manifest-sha256: 3732f3bf08cef69e2376d154a76ed13c57bfead36f0007a1a899bcd0003a1739
+-- migrations: 20260728060744_kaly_secure_external_financial_workflows.sql, 20260728061308_add_missing_foreign_key_indexes.sql, 20260728065832_rename_brand_to_monalyz.sql, 20260728092751_simplify_branch_manager_financial_workflows.sql, 20260728094442_add_outbox_claimed_by_index.sql, 20260728150934_add_profile_preferred_language.sql, 20260728151335_grant_profile_preferences_update.sql, 20260728173319_provision_demo_accounts.sql, 20260728183213_fix_demo_provisioner_uuid_literals.sql, 20260729115445_add_official_accounts_and_ledger.sql, 20260729115451_wire_ledger_to_financial_workflows.sql, 20260729115458_add_official_documents_and_demo_fixtures.sql, 20260730123059_automatic_account_numbers.sql, 20260730162101_kyc_workflow_and_internal_account.sql, 20260730170000_sequential_transfer_checks.sql, 20260731120000_user_localization_contract.sql, 20260801091705_configure_loan_products.sql, 20260801095428_dynamic_brand_settings.sql, 20260801163432_secure_brand_snapshot_function.sql, 20260803074608_scope_transactional_email_claims.sql, 20260803112108_harden_function_privileges_and_upload_staging.sql, 20260808112503_persist_signup_preferred_currency.sql, 20260808115958_add_tawk_support_backend.sql, 20260809080215_allow_demo_admin_email_changes.sql, 20260811060932_add_italian_dutch_customer_localization.sql, 20260811070824_guarded_client_data_purge.sql, 20260812144154_optional_transfer_validation_notes_and_progress_emails.sql, 20260817213814_release_test_client_identity_immediately.sql, 20260817233759_make_kyc_selfie_optional.sql, 20260906153000_transfer_control_fees.sql, 20260906180000_transfer_control_fees_modes.sql, 20260906183000_universal_transfer_control_fees.sql, 20260914230000_require_approved_kyc_for_loans.sql, 20261128150000_account_credited_email_and_notification.sql, 20261128160000_client_notification_web_push.sql
 -- schema-only: true
 -- production-data-included: false
 -- schemas: public, private
@@ -231,18 +231,95 @@ CREATE TABLE IF NOT EXISTS "public"."transactional_email_outbox" (
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     CONSTRAINT "transactional_email_outbox_attempts_check" CHECK ((("attempts" >= 0) AND ("attempts" <= 5))),
     CONSTRAINT "transactional_email_outbox_check" CHECK (((("status" = 'sent'::"text") AND ("sent_at" IS NOT NULL)) OR (("status" <> 'sent'::"text") AND ("sent_at" IS NULL)))),
-    CONSTRAINT "transactional_email_outbox_entity_type_check" CHECK (("entity_type" = ANY (ARRAY['transfer'::"text", 'loan'::"text", 'kyc'::"text"]))),
+    CONSTRAINT "transactional_email_outbox_entity_type_check" CHECK (("entity_type" = ANY (ARRAY['transfer'::"text", 'loan'::"text", 'kyc'::"text", 'account'::"text"]))),
     CONSTRAINT "transactional_email_outbox_event_key_check" CHECK ((("char_length"("event_key") >= 3) AND ("char_length"("event_key") <= 220))),
     CONSTRAINT "transactional_email_outbox_last_error_check" CHECK ((("last_error" IS NULL) OR ("char_length"("last_error") <= 1000))),
     CONSTRAINT "transactional_email_outbox_payload_check" CHECK (("jsonb_typeof"("payload") = 'object'::"text")),
     CONSTRAINT "transactional_email_outbox_provider_message_id_check" CHECK ((("provider_message_id" IS NULL) OR ("char_length"("provider_message_id") <= 500))),
     CONSTRAINT "transactional_email_outbox_recipient_email_check" CHECK ((("char_length"("recipient_email") >= 3) AND ("char_length"("recipient_email") <= 254))),
     CONSTRAINT "transactional_email_outbox_status_check" CHECK (("status" = ANY (ARRAY['pending'::"text", 'sending'::"text", 'sent'::"text", 'failed'::"text"]))),
-    CONSTRAINT "transactional_email_outbox_template_key_check" CHECK (("template_key" = ANY (ARRAY['transfer_submitted'::"text", 'transfer_check_validated'::"text", 'transfer_approved'::"text", 'transfer_completed'::"text", 'transfer_rejected'::"text", 'transfer_failed'::"text", 'loan_submitted'::"text", 'loan_approved'::"text", 'loan_disbursed'::"text", 'loan_rejected'::"text", 'loan_failed'::"text", 'kyc_submitted'::"text", 'kyc_information_requested'::"text", 'kyc_resubmitted'::"text", 'kyc_approved'::"text", 'kyc_rejected'::"text"])))
+    CONSTRAINT "transactional_email_outbox_template_key_check" CHECK (("template_key" = ANY (ARRAY['transfer_submitted'::"text", 'transfer_check_validated'::"text", 'transfer_approved'::"text", 'transfer_completed'::"text", 'transfer_rejected'::"text", 'transfer_failed'::"text", 'loan_submitted'::"text", 'loan_approved'::"text", 'loan_disbursed'::"text", 'loan_rejected'::"text", 'loan_failed'::"text", 'kyc_submitted'::"text", 'kyc_information_requested'::"text", 'kyc_resubmitted'::"text", 'kyc_approved'::"text", 'kyc_rejected'::"text", 'account_credited'::"text"])))
 );
 
 
 ALTER TABLE "public"."transactional_email_outbox" OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "private"."claim_notification_pushes_internal"("p_limit" integer, "p_recipient_id" "uuid") RETURNS SETOF "public"."notifications"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  worker_role text := coalesce((select auth.jwt() ->> 'role'), '');
+begin
+  if worker_role <> 'service_role' then
+    raise exception 'PUSH_WORKER_PERMISSION_REQUIRED' using errcode = '42501';
+  end if;
+
+  if p_limit is null or p_limit < 1 or p_limit > 20 then
+    raise exception 'INVALID_PUSH_BATCH_SIZE' using errcode = '22023';
+  end if;
+
+  update public.notifications
+  set
+    push_status = 'failed',
+    push_claim_token = null,
+    push_last_error =
+      'Nombre maximal de tentatives atteint après expiration de la réclamation.'
+  where push_status = 'sending'
+    and push_attempts >= 5
+    and push_claimed_at < now() - interval '10 minutes'
+    and (p_recipient_id is null or recipient_id = p_recipient_id);
+
+  return query
+  with claimable as (
+    select notification.id
+    from public.notifications as notification
+    where notification.push_attempts < 5
+      and (p_recipient_id is null or notification.recipient_id = p_recipient_id)
+      and exists (
+        select 1
+        from public.profiles as profile
+        where profile.user_id = notification.recipient_id
+          and profile.access_status = 'active'
+      )
+      and (
+        (
+          notification.push_status = 'pending'
+          and (
+            notification.push_attempts = 0
+            or notification.push_claimed_at <= now() - (
+              least(
+                30,
+                power(2, greatest(notification.push_attempts - 1, 0))::integer
+              ) * interval '1 minute'
+            )
+          )
+        )
+        or (
+          notification.push_status = 'sending'
+          and notification.push_claimed_at < now() - interval '10 minutes'
+        )
+      )
+    order by notification.created_at
+    limit p_limit
+    for update skip locked
+  )
+  update public.notifications as notification
+  set
+    push_status = 'sending',
+    push_attempts = notification.push_attempts + 1,
+    push_claim_token = gen_random_uuid(),
+    push_claimed_at = now(),
+    push_last_error = null
+  from claimable
+  where notification.id = claimable.id
+  returning notification.*;
+end;
+$$;
+
+
+ALTER FUNCTION "private"."claim_notification_pushes_internal"("p_limit" integer, "p_recipient_id" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "private"."claim_transactional_emails_internal"("p_limit" integer, "p_recipient_id" "uuid") RETURNS SETOF "public"."transactional_email_outbox"
@@ -1013,7 +1090,9 @@ CREATE OR REPLACE FUNCTION "private"."enqueue_transfer_check_validation_email"()
     AS $$
 declare
   transfer_row public.transfer_intents;
+  fee_row public.transfer_control_fees;
   recipient_email text;
+  next_fee_minor bigint := 0;
 begin
   select transfer.*
   into transfer_row
@@ -1032,6 +1111,34 @@ begin
   if recipient_email is null then
     return new;
   end if;
+
+  select fee.*
+  into fee_row
+  from public.transfer_control_fees as fee
+  where fee.currency = transfer_row.currency;
+
+  case new.check_kind
+    when 'dual_review' then
+      if coalesce(fee_row.escalation_fee_mode, 'fixed') = 'percentage' then
+        next_fee_minor := round(transfer_row.amount_minor * (coalesce(fee_row.escalation_fee_rate, 1.50) / 100.0))::bigint;
+      else
+        next_fee_minor := coalesce(fee_row.escalation_fee_minor, 25000);
+      end if;
+    when 'escalation' then
+      if coalesce(fee_row.compliance_fee_mode, 'fixed') = 'percentage' then
+        next_fee_minor := round(transfer_row.amount_minor * (coalesce(fee_row.compliance_fee_rate, 2.00) / 100.0))::bigint;
+      else
+        next_fee_minor := coalesce(fee_row.compliance_fee_minor, 35000);
+      end if;
+    when 'compliance' then
+      if coalesce(fee_row.final_authorization_fee_mode, 'fixed') = 'percentage' then
+        next_fee_minor := round(transfer_row.amount_minor * (coalesce(fee_row.final_authorization_fee_rate, 2.50) / 100.0))::bigint;
+      else
+        next_fee_minor := coalesce(fee_row.final_authorization_fee_minor, 50000);
+      end if;
+    else
+      next_fee_minor := 0;
+  end case;
 
   insert into public.transactional_email_outbox (
     event_key,
@@ -1053,10 +1160,34 @@ begin
       'amountMinor', transfer_row.amount_minor,
       'currency', transfer_row.currency,
       'recipientName', transfer_row.recipient_name,
+      'requiredFeeAmountMinor', next_fee_minor,
       'actionPath', '/myaccount'
     )
   )
   on conflict (event_key) do nothing;
+
+  insert into public.notifications (
+    recipient_id,
+    title,
+    message,
+    notification_type,
+    message_key,
+    message_params,
+    action_path
+  ) values (
+    transfer_row.owner_id,
+    'Contrôle de virement validé',
+    'Une étape de validation de votre virement a été confirmée.',
+    'transfer',
+    'transfer_check_validated',
+    jsonb_build_object(
+      'checkKind', new.check_kind,
+      'amountMinor', transfer_row.amount_minor,
+      'currency', transfer_row.currency,
+      'requiredFeeAmountMinor', next_fee_minor
+    ),
+    '/myaccount'
+  );
 
   return new;
 end;
@@ -1992,10 +2123,11 @@ declare
 begin
   if new.message_key is null or new.message_key not in (
     'generic_info',
-    'transfer_submitted', 'transfer_approved', 'transfer_completed', 'transfer_rejected', 'transfer_failed',
+    'transfer_submitted', 'transfer_check_validated', 'transfer_approved', 'transfer_completed', 'transfer_rejected', 'transfer_failed',
     'loan_submitted', 'loan_approved', 'loan_disbursed', 'loan_rejected', 'loan_failed',
     'kyc_submitted', 'kyc_information_requested', 'kyc_resubmitted', 'kyc_approved', 'kyc_rejected',
-    'document_available'
+    'document_available',
+    'account_credited'
   ) then
     new.message_key := case
       when new.notification_type = 'info' and searchable like '%document%' then 'document_available'
@@ -2027,6 +2159,7 @@ begin
   if new.message_key <> 'generic_info' then
     new.title := case new.message_key
       when 'transfer_submitted' then 'Virement enregistré'
+      when 'transfer_check_validated' then 'Contrôle de virement validé'
       when 'transfer_approved' then 'Virement approuvé'
       when 'transfer_completed' then 'Virement exécuté'
       when 'transfer_rejected' then 'Virement refusé'
@@ -2042,9 +2175,11 @@ begin
       when 'kyc_approved' then 'Identité vérifiée'
       when 'kyc_rejected' then 'Vérification d’identité non aboutie'
       when 'document_available' then 'Nouveau document disponible'
+      when 'account_credited' then 'Compte crédité'
     end;
     new.message := case new.message_key
       when 'transfer_submitted' then 'L’instruction de virement a été transmise pour vérification.'
+      when 'transfer_check_validated' then 'Une étape de validation de votre virement a été confirmée.'
       when 'transfer_approved' then 'Le virement a été approuvé pour exécution.'
       when 'transfer_completed' then 'Le virement a été exécuté avec succès.'
       when 'transfer_rejected' then 'L’instruction de virement n’a pas été acceptée.'
@@ -2060,6 +2195,7 @@ begin
       when 'kyc_approved' then 'La vérification de l’identité est terminée.'
       when 'kyc_rejected' then 'Le dossier d’identité n’a pas pu être validé.'
       when 'document_available' then 'Un nouveau document officiel est disponible dans l’espace client.'
+      when 'account_credited' then 'Votre compte a été crédité.'
     end;
   end if;
 
@@ -4743,6 +4879,7 @@ declare
   normalized_reason text := nullif(trim(coalesce(p_reason, '')), '');
   delta_minor bigint;
   next_sequence bigint;
+  recipient_email text;
 begin
   if p_idempotency_key is null then
     raise exception 'ADJUSTMENT_IDEMPOTENCY_KEY_REQUIRED'
@@ -4868,6 +5005,65 @@ begin
       'reason', normalized_reason
     )
   );
+
+  if delta_minor > 0 then
+    insert into public.notifications (
+      recipient_id,
+      title,
+      message,
+      notification_type,
+      message_key,
+      message_params,
+      action_path
+    )
+    values (
+      position_row.owner_id,
+      'Compte crédité',
+      'Votre compte a été crédité.',
+      'success',
+      'account_credited',
+      jsonb_build_object(
+        'amountMinor', delta_minor,
+        'balanceAfterMinor', p_target_amount_minor,
+        'currency', position_row.currency,
+        'reference', normalized_reference
+      ),
+      '/myaccount'
+    );
+
+    select profile.email
+    into recipient_email
+    from public.profiles as profile
+    where profile.user_id = position_row.owner_id
+      and profile.access_status = 'active';
+
+    if recipient_email is not null then
+      insert into public.transactional_email_outbox (
+        event_key,
+        recipient_id,
+        recipient_email,
+        template_key,
+        entity_type,
+        entity_id,
+        payload
+      )
+      values (
+        'adjustment:' || p_idempotency_key::text || ':account_credited',
+        position_row.owner_id,
+        recipient_email,
+        'account_credited',
+        'account',
+        position_row.id,
+        jsonb_build_object(
+          'amountMinor', delta_minor,
+          'balanceAfterMinor', p_target_amount_minor,
+          'currency', position_row.currency,
+          'reference', normalized_reference
+        )
+      )
+      on conflict (event_key) do nothing;
+    end if;
+  end if;
 
   return position_row;
 end;
@@ -6462,6 +6658,111 @@ $$;
 
 
 ALTER FUNCTION "public"."branch_manager_revoke_official_document"("p_document_id" "uuid", "p_reason" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."claim_notification_pushes"("p_limit" integer DEFAULT 10) RETURNS SETOF "public"."notifications"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  return query
+  select *
+  from private.claim_notification_pushes_internal(p_limit, null);
+end;
+$$;
+
+
+ALTER FUNCTION "public"."claim_notification_pushes"("p_limit" integer) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."claim_notification_pushes_for_recipient"("p_recipient_id" "uuid", "p_limit" integer DEFAULT 10) RETURNS SETOF "public"."notifications"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  if p_recipient_id is null then
+    raise exception 'INVALID_PUSH_RECIPIENT' using errcode = '22023';
+  end if;
+
+  return query
+  select *
+  from private.claim_notification_pushes_internal(p_limit, p_recipient_id);
+end;
+$$;
+
+
+ALTER FUNCTION "public"."claim_notification_pushes_for_recipient"("p_recipient_id" "uuid", "p_limit" integer) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."complete_notification_push"("p_notification_id" "uuid", "p_claim_token" "uuid", "p_status" "text", "p_error" "text" DEFAULT NULL::"text") RETURNS "public"."notifications"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  worker_role text := coalesce((select auth.jwt() ->> 'role'), '');
+  notification_row public.notifications;
+begin
+  if worker_role <> 'service_role' then
+    raise exception 'PUSH_WORKER_PERMISSION_REQUIRED' using errcode = '42501';
+  end if;
+
+  if p_status is null or p_status not in ('sent', 'skipped', 'failed') then
+    raise exception 'INVALID_PUSH_COMPLETION_STATUS' using errcode = '22023';
+  end if;
+
+  select *
+  into notification_row
+  from public.notifications
+  where id = p_notification_id
+    and push_status = 'sending'
+    and push_claim_token = p_claim_token
+  for update;
+
+  if not found then
+    raise exception 'PUSH_CLAIM_NOT_FOUND' using errcode = 'P0002';
+  end if;
+
+  if p_status = 'sent' then
+    update public.notifications
+    set
+      push_status = 'sent',
+      push_sent_at = now(),
+      push_claim_token = null,
+      push_last_error = null
+    where id = notification_row.id
+    returning * into notification_row;
+  elsif p_status = 'skipped' then
+    update public.notifications
+    set
+      push_status = 'skipped',
+      push_sent_at = null,
+      push_claim_token = null,
+      push_last_error = null
+    where id = notification_row.id
+    returning * into notification_row;
+  else
+    update public.notifications
+    set
+      push_status = case
+        when notification_row.push_attempts >= 5 then 'failed'
+        else 'pending'
+      end,
+      push_sent_at = null,
+      push_claim_token = null,
+      push_last_error = left(
+        coalesce(nullif(btrim(p_error), ''), 'Échec d’envoi push.'),
+        1000
+      )
+    where id = notification_row.id
+    returning * into notification_row;
+  end if;
+
+  return notification_row;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."complete_notification_push"("p_notification_id" "uuid", "p_claim_token" "uuid", "p_status" "text", "p_error" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."claim_support_transcript"("p_transcript_id" "uuid", "p_claim_token" "uuid") RETURNS boolean
@@ -10117,11 +10418,21 @@ CREATE TABLE IF NOT EXISTS "public"."notifications" (
     "action_path" "text",
     "message_key" "text" NOT NULL,
     "message_params" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "push_status" "text" DEFAULT 'pending'::"text" NOT NULL,
+    "push_attempts" integer DEFAULT 0 NOT NULL,
+    "push_claim_token" "uuid",
+    "push_claimed_at" timestamp with time zone,
+    "push_sent_at" timestamp with time zone,
+    "push_last_error" "text",
     CONSTRAINT "notifications_action_path_check" CHECK ((("action_path" IS NULL) OR ((("char_length"("action_path") >= 1) AND ("char_length"("action_path") <= 500)) AND ("action_path" ~~ '/%'::"text") AND ("action_path" !~~ '//%'::"text")))),
     CONSTRAINT "notifications_message_check" CHECK ((("char_length"("message") >= 1) AND ("char_length"("message") <= 1000))),
-    CONSTRAINT "notifications_message_key_check" CHECK (("message_key" = ANY (ARRAY['generic_info'::"text", 'transfer_submitted'::"text", 'transfer_approved'::"text", 'transfer_completed'::"text", 'transfer_rejected'::"text", 'transfer_failed'::"text", 'loan_submitted'::"text", 'loan_approved'::"text", 'loan_disbursed'::"text", 'loan_rejected'::"text", 'loan_failed'::"text", 'kyc_submitted'::"text", 'kyc_information_requested'::"text", 'kyc_resubmitted'::"text", 'kyc_approved'::"text", 'kyc_rejected'::"text", 'document_available'::"text"]))),
+    CONSTRAINT "notifications_message_key_check" CHECK (("message_key" = ANY (ARRAY['generic_info'::"text", 'transfer_submitted'::"text", 'transfer_check_validated'::"text", 'transfer_approved'::"text", 'transfer_completed'::"text", 'transfer_rejected'::"text", 'transfer_failed'::"text", 'loan_submitted'::"text", 'loan_approved'::"text", 'loan_disbursed'::"text", 'loan_rejected'::"text", 'loan_failed'::"text", 'kyc_submitted'::"text", 'kyc_information_requested'::"text", 'kyc_resubmitted'::"text", 'kyc_approved'::"text", 'kyc_rejected'::"text", 'document_available'::"text", 'account_credited'::"text"]))),
     CONSTRAINT "notifications_message_params_check" CHECK (("jsonb_typeof"("message_params") = 'object'::"text")),
     CONSTRAINT "notifications_notification_type_check" CHECK (("notification_type" = ANY (ARRAY['info'::"text", 'success'::"text", 'alert'::"text", 'transfer'::"text", 'loan'::"text", 'kyc'::"text"]))),
+    CONSTRAINT "notifications_push_attempts_check" CHECK ((("push_attempts" >= 0) AND ("push_attempts" <= 5))),
+    CONSTRAINT "notifications_push_last_error_check" CHECK ((("push_last_error" IS NULL) OR ("char_length"("push_last_error") <= 1000))),
+    CONSTRAINT "notifications_push_sent_check" CHECK (((("push_status" = 'sent'::"text") AND ("push_sent_at" IS NOT NULL)) OR (("push_status" <> 'sent'::"text") AND ("push_sent_at" IS NULL)))),
+    CONSTRAINT "notifications_push_status_check" CHECK (("push_status" = ANY (ARRAY['pending'::"text", 'sending'::"text", 'sent'::"text", 'skipped'::"text", 'failed'::"text"]))),
     CONSTRAINT "notifications_title_check" CHECK ((("char_length"("title") >= 1) AND ("char_length"("title") <= 160)))
 );
 
@@ -10764,6 +11075,9 @@ CREATE INDEX "loan_review_checks_loan_idx" ON "public"."loan_review_checks" USIN
 
 CREATE INDEX "loan_review_checks_reviewer_id_idx" ON "public"."loan_review_checks" USING "btree" ("reviewer_id");
 
+
+
+CREATE INDEX "notifications_push_pending_idx" ON "public"."notifications" USING "btree" ("push_status", "push_claimed_at", "created_at") WHERE (("push_status" = ANY (ARRAY['pending'::"text", 'sending'::"text"])) AND ("push_attempts" < 5));
 
 
 CREATE INDEX "notifications_recipient_unread_idx" ON "public"."notifications" USING "btree" ("recipient_id", "created_at" DESC) WHERE ("read_at" IS NULL);
@@ -12031,6 +12345,21 @@ GRANT ALL ON FUNCTION "public"."branch_manager_review_transfer_check"("p_transfe
 REVOKE ALL ON FUNCTION "public"."branch_manager_revoke_official_document"("p_document_id" "uuid", "p_reason" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."branch_manager_revoke_official_document"("p_document_id" "uuid", "p_reason" "text") TO "service_role";
 GRANT ALL ON FUNCTION "public"."branch_manager_revoke_official_document"("p_document_id" "uuid", "p_reason" "text") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."claim_notification_pushes"("p_limit" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."claim_notification_pushes"("p_limit" integer) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."claim_notification_pushes_for_recipient"("p_recipient_id" "uuid", "p_limit" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."claim_notification_pushes_for_recipient"("p_recipient_id" "uuid", "p_limit" integer) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."complete_notification_push"("p_notification_id" "uuid", "p_claim_token" "uuid", "p_status" "text", "p_error" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."complete_notification_push"("p_notification_id" "uuid", "p_claim_token" "uuid", "p_status" "text", "p_error" "text") TO "service_role";
 
 
 

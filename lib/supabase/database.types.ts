@@ -269,6 +269,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      claim_notification_pushes_internal: {
+        Args: { p_limit: number; p_recipient_id: string }
+        Returns: Database["public"]["Tables"]["notifications"]["Row"][]
+        SetofOptions: {
+          from: "*"
+          to: "notifications"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       claim_transactional_emails_internal: {
         Args: { p_limit: number; p_recipient_id: string }
         Returns: Database["public"]["Tables"]["transactional_email_outbox"]["Row"][]
@@ -1321,6 +1331,12 @@ export type Database = {
           message_key: string
           message_params: Json
           notification_type: string
+          push_attempts: number
+          push_claim_token: string | null
+          push_claimed_at: string | null
+          push_last_error: string | null
+          push_sent_at: string | null
+          push_status: string
           read_at: string | null
           recipient_id: string
           title: string
@@ -1333,6 +1349,12 @@ export type Database = {
           message_key: string
           message_params?: Json
           notification_type: string
+          push_attempts?: number
+          push_claim_token?: string | null
+          push_claimed_at?: string | null
+          push_last_error?: string | null
+          push_sent_at?: string | null
+          push_status?: string
           read_at?: string | null
           recipient_id: string
           title: string
@@ -1345,6 +1367,12 @@ export type Database = {
           message_key?: string
           message_params?: Json
           notification_type?: string
+          push_attempts?: number
+          push_claim_token?: string | null
+          push_claimed_at?: string | null
+          push_last_error?: string | null
+          push_sent_at?: string | null
+          push_status?: string
           read_at?: string | null
           recipient_id?: string
           title?: string
@@ -2783,6 +2811,60 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      claim_notification_pushes: {
+        Args: { p_limit?: number }
+        Returns: {
+          action_path: string | null
+          created_at: string
+          id: string
+          message: string
+          message_key: string
+          message_params: Json
+          notification_type: string
+          push_attempts: number
+          push_claim_token: string | null
+          push_claimed_at: string | null
+          push_last_error: string | null
+          push_sent_at: string | null
+          push_status: string
+          read_at: string | null
+          recipient_id: string
+          title: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "notifications"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_notification_pushes_for_recipient: {
+        Args: { p_limit?: number; p_recipient_id: string }
+        Returns: {
+          action_path: string | null
+          created_at: string
+          id: string
+          message: string
+          message_key: string
+          message_params: Json
+          notification_type: string
+          push_attempts: number
+          push_claim_token: string | null
+          push_claimed_at: string | null
+          push_last_error: string | null
+          push_sent_at: string | null
+          push_status: string
+          read_at: string | null
+          recipient_id: string
+          title: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "notifications"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       claim_support_transcript: {
         Args: { p_claim_token: string; p_transcript_id: string }
         Returns: boolean
@@ -2843,6 +2925,38 @@ export type Database = {
           to: "transactional_email_outbox"
           isOneToOne: false
           isSetofReturn: true
+        }
+      }
+      complete_notification_push: {
+        Args: {
+          p_claim_token: string
+          p_error?: string
+          p_notification_id: string
+          p_status: string
+        }
+        Returns: {
+          action_path: string | null
+          created_at: string
+          id: string
+          message: string
+          message_key: string
+          message_params: Json
+          notification_type: string
+          push_attempts: number
+          push_claim_token: string | null
+          push_claimed_at: string | null
+          push_last_error: string | null
+          push_sent_at: string | null
+          push_status: string
+          read_at: string | null
+          recipient_id: string
+          title: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "notifications"
+          isOneToOne: true
+          isSetofReturn: false
         }
       }
       complete_official_document: {

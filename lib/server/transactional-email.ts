@@ -21,7 +21,8 @@ export type TransactionalEmailTemplate =
   | 'kyc_information_requested'
   | 'kyc_resubmitted'
   | 'kyc_approved'
-  | 'kyc_rejected';
+  | 'kyc_rejected'
+  | 'account_credited';
 
 export interface TransactionalEmailJob {
   id: string;
@@ -49,6 +50,7 @@ const TRANSACTIONAL_EMAIL_TEMPLATES = new Set<TransactionalEmailTemplate>([
   'kyc_resubmitted',
   'kyc_approved',
   'kyc_rejected',
+  'account_credited',
 ]);
 
 export function parseTransactionalEmailJob(value: {
@@ -344,6 +346,23 @@ function formatRequiredFee(
   return formatMinorAmount({ amountMinor: feeMinor, currency }, language);
 }
 
+function formatOptionalMinorAmount(
+  payload: Record<string, unknown>,
+  key: string,
+  language: TransactionalEmailLanguage,
+): string | null {
+  const rawValue = payload[key];
+  if (typeof rawValue !== 'number' && (typeof rawValue !== 'string' || !rawValue.trim())) {
+    return null;
+  }
+  const numericValue = Number(rawValue);
+  if (!Number.isFinite(numericValue)) return null;
+  return formatMinorAmount(
+    { amountMinor: numericValue, currency: payload.currency },
+    language,
+  );
+}
+
 const TRANSFER_CHECK_TITLES: Record<
   TransactionalEmailLanguage,
   Record<string, string>
@@ -422,6 +441,11 @@ function messageForTemplate(
   const checkTitle =
     TRANSFER_CHECK_TITLES[language][checkKind] ??
     TRANSFER_CHECK_TITLES[language].compliance;
+  const balanceAfter = formatOptionalMinorAmount(
+    payload,
+    'balanceAfterMinor',
+    language,
+  );
 
   if (language === 'en') {
     switch (template) {
@@ -518,6 +542,12 @@ function messageForTemplate(
       case 'kyc_resubmitted': return { subject: 'Your identity file has been resubmitted', heading: 'Corrections received', message: 'We have received your corrections and will review them.' };
       case 'kyc_approved': return { subject: 'Your identity has been approved', heading: 'Identity approved', message: 'Your identity is confirmed and your {bankName} internal account has been created.' };
       case 'kyc_rejected': return { subject: 'Your identity file has been rejected', heading: 'Corrections are possible', message: 'Open the same file to view the structured reason, correct the requested items and resubmit it.' };
+      case 'account_credited':
+        return {
+          subject: 'Your account has been credited',
+          heading: 'Account credited',
+          message: `${amount} has been credited to your {bankName} account.${balanceAfter ? ` Your new balance is ${balanceAfter}.` : ''}`,
+        };
     }
   }
 
@@ -616,6 +646,12 @@ function messageForTemplate(
       case 'kyc_resubmitted': return { subject: 'Ihre Identitätsunterlagen wurden erneut eingereicht', heading: 'Korrekturen erhalten', message: 'Wir haben Ihre Korrekturen erhalten und prüfen sie.' };
       case 'kyc_approved': return { subject: 'Ihre Identität wurde bestätigt', heading: 'Identität bestätigt', message: 'Ihre Identität wurde bestätigt und Ihr internes {bankName}-Konto wurde erstellt.' };
       case 'kyc_rejected': return { subject: 'Ihre Identitätsunterlagen wurden abgelehnt', heading: 'Korrekturen sind möglich', message: 'Öffnen Sie denselben Vorgang, prüfen Sie den strukturierten Grund und reichen Sie die angeforderten Korrekturen ein.' };
+      case 'account_credited':
+        return {
+          subject: 'Ihrem Konto wurde ein Betrag gutgeschrieben',
+          heading: 'Konto gutgeschrieben',
+          message: `${amount} wurden Ihrem {bankName}-Konto gutgeschrieben.${balanceAfter ? ` Ihr neuer Kontostand beträgt ${balanceAfter}.` : ''}`,
+        };
     }
   }
 
@@ -714,6 +750,12 @@ function messageForTemplate(
       case 'kyc_resubmitted': return { subject: 'Su expediente de identidad ha sido reenviado', heading: 'Correcciones recibidas', message: 'Hemos recibido sus correcciones y las revisaremos.' };
       case 'kyc_approved': return { subject: 'Su identidad ha sido aprobada', heading: 'Identidad aprobada', message: 'Su identidad está confirmada y se ha creado su cuenta interna {bankName}.' };
       case 'kyc_rejected': return { subject: 'Su expediente de identidad ha sido rechazado', heading: 'Puede corregirlo', message: 'Abra el mismo expediente, consulte el motivo estructurado, corrija los elementos solicitados y vuelva a enviarlo.' };
+      case 'account_credited':
+        return {
+          subject: 'Su cuenta ha sido abonada',
+          heading: 'Cuenta abonada',
+          message: `Se han abonado ${amount} en su cuenta {bankName}.${balanceAfter ? ` Su nuevo saldo es de ${balanceAfter}.` : ''}`,
+        };
     }
   }
 
@@ -780,6 +822,12 @@ function messageForTemplate(
       case 'kyc_resubmitted': return { subject: 'La Sua documentazione di identità è stata inviata nuovamente', heading: 'Correzioni ricevute', message: 'Abbiamo ricevuto le Sue correzioni e procederemo alla verifica.' };
       case 'kyc_approved': return { subject: 'La Sua identità è stata verificata', heading: 'Identità verificata', message: 'La Sua identità è stata confermata e il Suo conto interno {bankName} è stato creato.' };
       case 'kyc_rejected': return { subject: 'La Sua documentazione di identità è stata rifiutata', heading: 'Può apportare le correzioni', message: 'Apra la stessa pratica, consulti il motivo indicato, corregga gli elementi richiesti e la invii nuovamente.' };
+      case 'account_credited':
+        return {
+          subject: 'Il Suo conto è stato accreditato',
+          heading: 'Conto accreditato',
+          message: `${amount} sono stati accreditati sul Suo conto {bankName}.${balanceAfter ? ` Il Suo nuovo saldo è di ${balanceAfter}.` : ''}`,
+        };
     }
   }
 
@@ -846,6 +894,12 @@ function messageForTemplate(
       case 'kyc_resubmitted': return { subject: 'Uw identiteitsdossier is opnieuw ingediend', heading: 'Correcties ontvangen', message: 'Wij hebben uw correcties ontvangen en zullen deze beoordelen.' };
       case 'kyc_approved': return { subject: 'Uw identiteit is bevestigd', heading: 'Identiteit bevestigd', message: 'Uw identiteit is bevestigd en uw interne {bankName}-rekening is aangemaakt.' };
       case 'kyc_rejected': return { subject: 'Uw identiteitsdossier is afgewezen', heading: 'U kunt correcties aanbrengen', message: 'Open hetzelfde dossier, bekijk de vermelde reden, corrigeer de gevraagde onderdelen en dien het dossier opnieuw in.' };
+      case 'account_credited':
+        return {
+          subject: 'Uw rekening is gecrediteerd',
+          heading: 'Rekening gecrediteerd',
+          message: `${amount} is bijgeschreven op uw {bankName}-rekening.${balanceAfter ? ` Uw nieuwe saldo bedraagt ${balanceAfter}.` : ''}`,
+        };
     }
   }
 
@@ -943,6 +997,12 @@ function messageForTemplate(
     case 'kyc_resubmitted': return { subject: 'Votre dossier d’identité a été resoumis', heading: 'Corrections reçues', message: 'Vos corrections ont bien été reçues et vont être examinées.' };
     case 'kyc_approved': return { subject: 'Votre identité a été approuvée', heading: 'Identité approuvée', message: 'Votre identité est confirmée et votre compte interne {bankName} a été créé.' };
     case 'kyc_rejected': return { subject: 'Votre dossier d’identité a été rejeté', heading: 'Vous pouvez le corriger', message: 'Ouvrez le même dossier, consultez le motif structuré, corrigez les éléments demandés puis resoumettez-le.' };
+    case 'account_credited':
+      return {
+        subject: 'Votre compte a été crédité',
+        heading: 'Compte crédité',
+        message: `Un montant de ${amount} a été crédité sur votre compte {bankName}.${balanceAfter ? ` Votre nouveau solde est de ${balanceAfter}.` : ''}`,
+      };
   }
 }
 

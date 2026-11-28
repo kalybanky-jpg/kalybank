@@ -1635,6 +1635,7 @@ export function AppProvider({
       throw new Error(payload.error ?? 'Émission du document impossible.');
     }
     await refreshData();
+    void dispatchTransactionalEmails();
   };
 
   const value: AppState = {

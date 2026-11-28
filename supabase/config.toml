@@ -372,6 +372,11 @@ deno_version = 2
 # Supabase JWT verification must remain disabled for the provider webhook.
 verify_jwt = false
 
+[functions.client-notification-push]
+# Authenticated by server-side secret verification supporting both legacy
+# service_role JWTs and sb_secret_ keys from Next.js and Netlify workers.
+verify_jwt = false
+
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 

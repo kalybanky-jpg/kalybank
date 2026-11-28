@@ -222,6 +222,10 @@ const expectedCopy: Record<
     subject: /dossier d’identité.*rejeté/i,
     body: /même dossier/i,
   },
+  account_credited: {
+    subject: /compte.*crédité/i,
+    body: /crédité sur votre compte Monalyz/i,
+  },
 };
 
 for (const [template, expected] of Object.entries(expectedCopy) as Array<
@@ -576,6 +580,37 @@ test('la langue du profil est relue juste avant le dispatch', async () => {
   assert.equal(language, 'de');
   assert.match(providerPayload.subject, /Ihre Überweisung wurde ausgeführt/);
   assert.match(providerPayload.html, /<html lang="de">/);
+});
+
+test('le modèle account_credited affiche le montant crédité et le nouveau solde optionnel', () => {
+  const withBalance = renderTransactionalEmail(
+    'account_credited',
+    {
+      amountMinor: 125050,
+      balanceAfterMinor: 250000,
+      currency: 'EUR',
+      reference: 'ADJ-123',
+      actionPath: '/myaccount',
+    },
+    branding,
+    'fr',
+  );
+  assert.match(withBalance.text, /1[\s\u202f]250,50\s*€.*crédité sur votre compte Monalyz/i);
+  assert.match(withBalance.text, /Votre nouveau solde est de 2[\s\u202f]500,00\s*€/i);
+  assert.match(withBalance.html, /https:\/\/assets\.monalyz\.test\/myaccount/);
+
+  const withoutBalance = renderTransactionalEmail(
+    'account_credited',
+    {
+      amountMinor: 50000,
+      currency: 'USD',
+    },
+    branding,
+    'en',
+  );
+  assert.match(withoutBalance.subject, /Your account has been credited/);
+  assert.match(withoutBalance.text, /\$500\.00 has been credited to your Monalyz account\./);
+  assert.doesNotMatch(withoutBalance.text, /Your new balance is/);
 });
 
 function escapeRegExp(value: string): string {

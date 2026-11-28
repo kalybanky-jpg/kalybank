@@ -6,6 +6,7 @@ import type { SystemNotification } from '../types';
 export const NOTIFICATION_MESSAGE_KEYS = [
   'generic_info',
   'transfer_submitted',
+  'transfer_check_validated',
   'transfer_approved',
   'transfer_completed',
   'transfer_rejected',
@@ -21,6 +22,7 @@ export const NOTIFICATION_MESSAGE_KEYS = [
   'kyc_approved',
   'kyc_rejected',
   'document_available',
+  'account_credited',
 ] as const satisfies readonly NotificationMessageKey[];
 
 const notificationMessageKeys = new Set<string>(NOTIFICATION_MESSAGE_KEYS);

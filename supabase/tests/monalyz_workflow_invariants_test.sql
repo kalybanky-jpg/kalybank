@@ -906,6 +906,54 @@ select is(
 );
 
 -- Successful loan: submit, single-manager validation, then credit one current position.
+reset role;
+insert into public.kyc_applications (
+  id,
+  owner_id,
+  idempotency_key,
+  first_name,
+  last_name,
+  date_of_birth,
+  place_of_birth,
+  nationality,
+  address,
+  occupation,
+  income_range,
+  fatca,
+  pep,
+  document_object_paths,
+  status,
+  reviewed_at,
+  reviewed_by,
+  review_note
+)
+values (
+  'b1000000-0000-4000-8000-000000000099',
+  '10000000-0000-0000-0000-000000000001',
+  'b1000000-0000-4000-8000-000000000098',
+  'Client',
+  'Principal',
+  date '1990-01-01',
+  'Paris',
+  'FR',
+  '{"street":"Test","postalCode":"75000","city":"Paris","country":"FR"}',
+  'Test',
+  'Test',
+  false,
+  false,
+  '{}'::jsonb,
+  'approved',
+  now(),
+  '30000000-0000-0000-0000-000000000001',
+  'Dossier KYC approuvé pour les tests de prêt.'
+);
+delete from public.transactional_email_outbox
+where entity_type = 'kyc'
+  and entity_id = 'b1000000-0000-4000-8000-000000000099';
+delete from public.notifications
+where recipient_id = '10000000-0000-0000-0000-000000000001'
+  and message_key = 'kyc_approved';
+
 set local role authenticated;
 select set_config(
   'request.jwt.claim.sub',

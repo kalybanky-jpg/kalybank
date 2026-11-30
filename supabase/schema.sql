@@ -210,39 +210,37 @@ SET default_tablespace = '';
 SET default_table_access_method = "heap";
 
 
-CREATE TABLE IF NOT EXISTS "public"."transactional_email_outbox" (
+CREATE TABLE IF NOT EXISTS "public"."notifications" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "event_key" "text" NOT NULL,
     "recipient_id" "uuid" NOT NULL,
-    "recipient_email" "text" NOT NULL,
-    "template_key" "text" NOT NULL,
-    "entity_type" "text" NOT NULL,
-    "entity_id" "uuid" NOT NULL,
-    "payload" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
-    "status" "text" DEFAULT 'pending'::"text" NOT NULL,
-    "attempts" integer DEFAULT 0 NOT NULL,
-    "claimed_by" "uuid",
-    "claim_token" "uuid",
-    "claimed_at" timestamp with time zone,
-    "provider_message_id" "text",
-    "last_error" "text",
-    "sent_at" timestamp with time zone,
+    "title" "text" NOT NULL,
+    "message" "text" NOT NULL,
+    "notification_type" "text" NOT NULL,
+    "read_at" timestamp with time zone,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "transactional_email_outbox_attempts_check" CHECK ((("attempts" >= 0) AND ("attempts" <= 5))),
-    CONSTRAINT "transactional_email_outbox_check" CHECK (((("status" = 'sent'::"text") AND ("sent_at" IS NOT NULL)) OR (("status" <> 'sent'::"text") AND ("sent_at" IS NULL)))),
-    CONSTRAINT "transactional_email_outbox_entity_type_check" CHECK (("entity_type" = ANY (ARRAY['transfer'::"text", 'loan'::"text", 'kyc'::"text", 'account'::"text"]))),
-    CONSTRAINT "transactional_email_outbox_event_key_check" CHECK ((("char_length"("event_key") >= 3) AND ("char_length"("event_key") <= 220))),
-    CONSTRAINT "transactional_email_outbox_last_error_check" CHECK ((("last_error" IS NULL) OR ("char_length"("last_error") <= 1000))),
-    CONSTRAINT "transactional_email_outbox_payload_check" CHECK (("jsonb_typeof"("payload") = 'object'::"text")),
-    CONSTRAINT "transactional_email_outbox_provider_message_id_check" CHECK ((("provider_message_id" IS NULL) OR ("char_length"("provider_message_id") <= 500))),
-    CONSTRAINT "transactional_email_outbox_recipient_email_check" CHECK ((("char_length"("recipient_email") >= 3) AND ("char_length"("recipient_email") <= 254))),
-    CONSTRAINT "transactional_email_outbox_status_check" CHECK (("status" = ANY (ARRAY['pending'::"text", 'sending'::"text", 'sent'::"text", 'failed'::"text"]))),
-    CONSTRAINT "transactional_email_outbox_template_key_check" CHECK (("template_key" = ANY (ARRAY['transfer_submitted'::"text", 'transfer_check_validated'::"text", 'transfer_approved'::"text", 'transfer_completed'::"text", 'transfer_rejected'::"text", 'transfer_failed'::"text", 'loan_submitted'::"text", 'loan_approved'::"text", 'loan_disbursed'::"text", 'loan_rejected'::"text", 'loan_failed'::"text", 'kyc_submitted'::"text", 'kyc_information_requested'::"text", 'kyc_resubmitted'::"text", 'kyc_approved'::"text", 'kyc_rejected'::"text", 'account_credited'::"text"])))
+    "action_path" "text",
+    "message_key" "text" NOT NULL,
+    "message_params" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "push_status" "text" DEFAULT 'pending'::"text" NOT NULL,
+    "push_attempts" integer DEFAULT 0 NOT NULL,
+    "push_claim_token" "uuid",
+    "push_claimed_at" timestamp with time zone,
+    "push_sent_at" timestamp with time zone,
+    "push_last_error" "text",
+    CONSTRAINT "notifications_action_path_check" CHECK ((("action_path" IS NULL) OR ((("char_length"("action_path") >= 1) AND ("char_length"("action_path") <= 500)) AND ("action_path" ~~ '/%'::"text") AND ("action_path" !~~ '//%'::"text")))),
+    CONSTRAINT "notifications_message_check" CHECK ((("char_length"("message") >= 1) AND ("char_length"("message") <= 1000))),
+    CONSTRAINT "notifications_message_key_check" CHECK (("message_key" = ANY (ARRAY['generic_info'::"text", 'transfer_submitted'::"text", 'transfer_check_validated'::"text", 'transfer_approved'::"text", 'transfer_completed'::"text", 'transfer_rejected'::"text", 'transfer_failed'::"text", 'loan_submitted'::"text", 'loan_approved'::"text", 'loan_disbursed'::"text", 'loan_rejected'::"text", 'loan_failed'::"text", 'kyc_submitted'::"text", 'kyc_information_requested'::"text", 'kyc_resubmitted'::"text", 'kyc_approved'::"text", 'kyc_rejected'::"text", 'document_available'::"text", 'account_credited'::"text"]))),
+    CONSTRAINT "notifications_message_params_check" CHECK (("jsonb_typeof"("message_params") = 'object'::"text")),
+    CONSTRAINT "notifications_notification_type_check" CHECK (("notification_type" = ANY (ARRAY['info'::"text", 'success'::"text", 'alert'::"text", 'transfer'::"text", 'loan'::"text", 'kyc'::"text"]))),
+    CONSTRAINT "notifications_push_attempts_check" CHECK ((("push_attempts" >= 0) AND ("push_attempts" <= 5))),
+    CONSTRAINT "notifications_push_last_error_check" CHECK ((("push_last_error" IS NULL) OR ("char_length"("push_last_error") <= 1000))),
+    CONSTRAINT "notifications_push_sent_check" CHECK (((("push_status" = 'sent'::"text") AND ("push_sent_at" IS NOT NULL)) OR (("push_status" <> 'sent'::"text") AND ("push_sent_at" IS NULL)))),
+    CONSTRAINT "notifications_push_status_check" CHECK (("push_status" = ANY (ARRAY['pending'::"text", 'sending'::"text", 'sent'::"text", 'skipped'::"text", 'failed'::"text"]))),
+    CONSTRAINT "notifications_title_check" CHECK ((("char_length"("title") >= 1) AND ("char_length"("title") <= 160)))
 );
 
 
-ALTER TABLE "public"."transactional_email_outbox" OWNER TO "postgres";
+ALTER TABLE "public"."notifications" OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "private"."claim_notification_pushes_internal"("p_limit" integer, "p_recipient_id" "uuid") RETURNS SETOF "public"."notifications"
@@ -320,6 +318,41 @@ $$;
 
 
 ALTER FUNCTION "private"."claim_notification_pushes_internal"("p_limit" integer, "p_recipient_id" "uuid") OWNER TO "postgres";
+
+
+CREATE TABLE IF NOT EXISTS "public"."transactional_email_outbox" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "event_key" "text" NOT NULL,
+    "recipient_id" "uuid" NOT NULL,
+    "recipient_email" "text" NOT NULL,
+    "template_key" "text" NOT NULL,
+    "entity_type" "text" NOT NULL,
+    "entity_id" "uuid" NOT NULL,
+    "payload" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "status" "text" DEFAULT 'pending'::"text" NOT NULL,
+    "attempts" integer DEFAULT 0 NOT NULL,
+    "claimed_by" "uuid",
+    "claim_token" "uuid",
+    "claimed_at" timestamp with time zone,
+    "provider_message_id" "text",
+    "last_error" "text",
+    "sent_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "transactional_email_outbox_attempts_check" CHECK ((("attempts" >= 0) AND ("attempts" <= 5))),
+    CONSTRAINT "transactional_email_outbox_check" CHECK (((("status" = 'sent'::"text") AND ("sent_at" IS NOT NULL)) OR (("status" <> 'sent'::"text") AND ("sent_at" IS NULL)))),
+    CONSTRAINT "transactional_email_outbox_entity_type_check" CHECK (("entity_type" = ANY (ARRAY['transfer'::"text", 'loan'::"text", 'kyc'::"text", 'account'::"text"]))),
+    CONSTRAINT "transactional_email_outbox_event_key_check" CHECK ((("char_length"("event_key") >= 3) AND ("char_length"("event_key") <= 220))),
+    CONSTRAINT "transactional_email_outbox_last_error_check" CHECK ((("last_error" IS NULL) OR ("char_length"("last_error") <= 1000))),
+    CONSTRAINT "transactional_email_outbox_payload_check" CHECK (("jsonb_typeof"("payload") = 'object'::"text")),
+    CONSTRAINT "transactional_email_outbox_provider_message_id_check" CHECK ((("provider_message_id" IS NULL) OR ("char_length"("provider_message_id") <= 500))),
+    CONSTRAINT "transactional_email_outbox_recipient_email_check" CHECK ((("char_length"("recipient_email") >= 3) AND ("char_length"("recipient_email") <= 254))),
+    CONSTRAINT "transactional_email_outbox_status_check" CHECK (("status" = ANY (ARRAY['pending'::"text", 'sending'::"text", 'sent'::"text", 'failed'::"text"]))),
+    CONSTRAINT "transactional_email_outbox_template_key_check" CHECK (("template_key" = ANY (ARRAY['transfer_submitted'::"text", 'transfer_check_validated'::"text", 'transfer_approved'::"text", 'transfer_completed'::"text", 'transfer_rejected'::"text", 'transfer_failed'::"text", 'loan_submitted'::"text", 'loan_approved'::"text", 'loan_disbursed'::"text", 'loan_rejected'::"text", 'loan_failed'::"text", 'kyc_submitted'::"text", 'kyc_information_requested'::"text", 'kyc_resubmitted'::"text", 'kyc_approved'::"text", 'kyc_rejected'::"text", 'account_credited'::"text"])))
+);
+
+
+ALTER TABLE "public"."transactional_email_outbox" OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "private"."claim_transactional_emails_internal"("p_limit" integer, "p_recipient_id" "uuid") RETURNS SETOF "public"."transactional_email_outbox"
@@ -890,6 +923,8 @@ declare
   recipient uuid;
   email_address text;
   email_payload jsonb;
+  fee_row public.transfer_control_fees;
+  next_fee_minor bigint := 15000;
 begin
   if tg_op = 'UPDATE' and new.status = old.status then
     return new;
@@ -906,10 +941,25 @@ begin
       when 'external_failed' then 'transfer_failed'
       else null
     end;
+
+    if new.status = 'submitted' then
+      select fee.*
+      into fee_row
+      from public.transfer_control_fees as fee
+      where fee.currency = new.currency;
+
+      if coalesce(fee_row.dual_review_fee_mode, 'fixed') = 'percentage' then
+        next_fee_minor := round(new.amount_minor * (coalesce(fee_row.dual_review_fee_rate, 1.00) / 100.0))::bigint;
+      else
+        next_fee_minor := coalesce(fee_row.dual_review_fee_minor, 15000);
+      end if;
+    end if;
+
     email_payload := jsonb_build_object(
       'amountMinor', new.amount_minor,
       'currency', new.currency,
-      'recipientName', new.recipient_name
+      'recipientName', new.recipient_name,
+      'requiredFeeAmountMinor', next_fee_minor
     );
   elsif tg_table_name = 'loan_applications' then
     entity_kind := 'loan';
@@ -6694,77 +6744,6 @@ $$;
 ALTER FUNCTION "public"."claim_notification_pushes_for_recipient"("p_recipient_id" "uuid", "p_limit" integer) OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."complete_notification_push"("p_notification_id" "uuid", "p_claim_token" "uuid", "p_status" "text", "p_error" "text" DEFAULT NULL::"text") RETURNS "public"."notifications"
-    LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO ''
-    AS $$
-declare
-  worker_role text := coalesce((select auth.jwt() ->> 'role'), '');
-  notification_row public.notifications;
-begin
-  if worker_role <> 'service_role' then
-    raise exception 'PUSH_WORKER_PERMISSION_REQUIRED' using errcode = '42501';
-  end if;
-
-  if p_status is null or p_status not in ('sent', 'skipped', 'failed') then
-    raise exception 'INVALID_PUSH_COMPLETION_STATUS' using errcode = '22023';
-  end if;
-
-  select *
-  into notification_row
-  from public.notifications
-  where id = p_notification_id
-    and push_status = 'sending'
-    and push_claim_token = p_claim_token
-  for update;
-
-  if not found then
-    raise exception 'PUSH_CLAIM_NOT_FOUND' using errcode = 'P0002';
-  end if;
-
-  if p_status = 'sent' then
-    update public.notifications
-    set
-      push_status = 'sent',
-      push_sent_at = now(),
-      push_claim_token = null,
-      push_last_error = null
-    where id = notification_row.id
-    returning * into notification_row;
-  elsif p_status = 'skipped' then
-    update public.notifications
-    set
-      push_status = 'skipped',
-      push_sent_at = null,
-      push_claim_token = null,
-      push_last_error = null
-    where id = notification_row.id
-    returning * into notification_row;
-  else
-    update public.notifications
-    set
-      push_status = case
-        when notification_row.push_attempts >= 5 then 'failed'
-        else 'pending'
-      end,
-      push_sent_at = null,
-      push_claim_token = null,
-      push_last_error = left(
-        coalesce(nullif(btrim(p_error), ''), 'Échec d’envoi push.'),
-        1000
-      )
-    where id = notification_row.id
-    returning * into notification_row;
-  end if;
-
-  return notification_row;
-end;
-$$;
-
-
-ALTER FUNCTION "public"."complete_notification_push"("p_notification_id" "uuid", "p_claim_token" "uuid", "p_status" "text", "p_error" "text") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."claim_support_transcript"("p_transcript_id" "uuid", "p_claim_token" "uuid") RETURNS boolean
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -6834,6 +6813,77 @@ ALTER FUNCTION "public"."claim_transactional_emails_for_recipient"("p_recipient_
 
 COMMENT ON FUNCTION "public"."claim_transactional_emails_for_recipient"("p_recipient_id" "uuid", "p_limit" integer) IS 'Atomically claims due transactional emails for one authenticated workflow owner.';
 
+
+
+CREATE OR REPLACE FUNCTION "public"."complete_notification_push"("p_notification_id" "uuid", "p_claim_token" "uuid", "p_status" "text", "p_error" "text" DEFAULT NULL::"text") RETURNS "public"."notifications"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  worker_role text := coalesce((select auth.jwt() ->> 'role'), '');
+  notification_row public.notifications;
+begin
+  if worker_role <> 'service_role' then
+    raise exception 'PUSH_WORKER_PERMISSION_REQUIRED' using errcode = '42501';
+  end if;
+
+  if p_status is null or p_status not in ('sent', 'skipped', 'failed') then
+    raise exception 'INVALID_PUSH_COMPLETION_STATUS' using errcode = '22023';
+  end if;
+
+  select *
+  into notification_row
+  from public.notifications
+  where id = p_notification_id
+    and push_status = 'sending'
+    and push_claim_token = p_claim_token
+  for update;
+
+  if not found then
+    raise exception 'PUSH_CLAIM_NOT_FOUND' using errcode = 'P0002';
+  end if;
+
+  if p_status = 'sent' then
+    update public.notifications
+    set
+      push_status = 'sent',
+      push_sent_at = now(),
+      push_claim_token = null,
+      push_last_error = null
+    where id = notification_row.id
+    returning * into notification_row;
+  elsif p_status = 'skipped' then
+    update public.notifications
+    set
+      push_status = 'skipped',
+      push_sent_at = null,
+      push_claim_token = null,
+      push_last_error = null
+    where id = notification_row.id
+    returning * into notification_row;
+  else
+    update public.notifications
+    set
+      push_status = case
+        when notification_row.push_attempts >= 5 then 'failed'
+        else 'pending'
+      end,
+      push_sent_at = null,
+      push_claim_token = null,
+      push_last_error = left(
+        coalesce(nullif(btrim(p_error), ''), 'Échec d’envoi push.'),
+        1000
+      )
+    where id = notification_row.id
+    returning * into notification_row;
+  end if;
+
+  return notification_row;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."complete_notification_push"("p_notification_id" "uuid", "p_claim_token" "uuid", "p_status" "text", "p_error" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."complete_official_document"("p_document_id" "uuid", "p_storage_path" "text", "p_content_hash" "text", "p_succeeded" boolean, "p_error" "text") RETURNS "public"."official_documents"
@@ -10066,6 +10116,357 @@ $_$;
 ALTER FUNCTION "public"."update_loan_product_settings"("p_currency" "text", "p_minimum_amount_minor" bigint, "p_maximum_amount_minor" bigint, "p_minimum_duration_months" integer, "p_maximum_duration_months" integer, "p_duration_step_months" integer, "p_fixed_annual_rate" numeric, "p_reference_prefix" "text", "p_is_active" boolean) OWNER TO "postgres";
 
 
+CREATE TABLE IF NOT EXISTS "public"."transfer_control_fees" (
+    "currency" "text" NOT NULL,
+    "dual_review_fee_minor" bigint DEFAULT 15000 NOT NULL,
+    "escalation_fee_minor" bigint DEFAULT 25000 NOT NULL,
+    "compliance_fee_minor" bigint DEFAULT 35000 NOT NULL,
+    "final_authorization_fee_minor" bigint DEFAULT 50000 NOT NULL,
+    "updated_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "dual_review_fee_mode" "text" DEFAULT 'fixed'::"text" NOT NULL,
+    "dual_review_fee_rate" numeric(5,2) DEFAULT 1.00 NOT NULL,
+    "escalation_fee_mode" "text" DEFAULT 'fixed'::"text" NOT NULL,
+    "escalation_fee_rate" numeric(5,2) DEFAULT 1.50 NOT NULL,
+    "compliance_fee_mode" "text" DEFAULT 'fixed'::"text" NOT NULL,
+    "compliance_fee_rate" numeric(5,2) DEFAULT 2.00 NOT NULL,
+    "final_authorization_fee_mode" "text" DEFAULT 'fixed'::"text" NOT NULL,
+    "final_authorization_fee_rate" numeric(5,2) DEFAULT 2.50 NOT NULL,
+    CONSTRAINT "transfer_control_fees_compliance_fee_minor_check" CHECK (("compliance_fee_minor" >= 0)),
+    CONSTRAINT "transfer_control_fees_compliance_fee_mode_check" CHECK (("compliance_fee_mode" = ANY (ARRAY['fixed'::"text", 'percentage'::"text"]))),
+    CONSTRAINT "transfer_control_fees_compliance_fee_rate_check" CHECK (("compliance_fee_rate" >= (0)::numeric)),
+    CONSTRAINT "transfer_control_fees_currency_check" CHECK (("currency" = ANY (ARRAY['EUR'::"text", 'USD'::"text", 'CAD'::"text", 'CHF'::"text", 'GBP'::"text"]))),
+    CONSTRAINT "transfer_control_fees_dual_review_fee_minor_check" CHECK (("dual_review_fee_minor" >= 0)),
+    CONSTRAINT "transfer_control_fees_dual_review_fee_mode_check" CHECK (("dual_review_fee_mode" = ANY (ARRAY['fixed'::"text", 'percentage'::"text"]))),
+    CONSTRAINT "transfer_control_fees_dual_review_fee_rate_check" CHECK (("dual_review_fee_rate" >= (0)::numeric)),
+    CONSTRAINT "transfer_control_fees_escalation_fee_minor_check" CHECK (("escalation_fee_minor" >= 0)),
+    CONSTRAINT "transfer_control_fees_escalation_fee_mode_check" CHECK (("escalation_fee_mode" = ANY (ARRAY['fixed'::"text", 'percentage'::"text"]))),
+    CONSTRAINT "transfer_control_fees_escalation_fee_rate_check" CHECK (("escalation_fee_rate" >= (0)::numeric)),
+    CONSTRAINT "transfer_control_fees_final_authorization_fee_minor_check" CHECK (("final_authorization_fee_minor" >= 0)),
+    CONSTRAINT "transfer_control_fees_final_authorization_fee_mode_check" CHECK (("final_authorization_fee_mode" = ANY (ARRAY['fixed'::"text", 'percentage'::"text"]))),
+    CONSTRAINT "transfer_control_fees_final_authorization_fee_rate_check" CHECK (("final_authorization_fee_rate" >= (0)::numeric))
+);
+
+
+ALTER TABLE "public"."transfer_control_fees" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."transfer_control_fees" IS 'Branch manager configurable fee tiers required for each wire transfer review stage.';
+
+
+
+COMMENT ON COLUMN "public"."transfer_control_fees"."dual_review_fee_mode" IS 'Calculation mode for step 1 fee: fixed (amount) or percentage (% of transfer amount).';
+
+
+
+COMMENT ON COLUMN "public"."transfer_control_fees"."dual_review_fee_rate" IS 'Percentage rate for step 1 fee when dual_review_fee_mode = percentage.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."update_transfer_control_fees"("p_currency" "text", "p_dual_review_fee_minor" bigint, "p_escalation_fee_minor" bigint, "p_compliance_fee_minor" bigint, "p_final_authorization_fee_minor" bigint) RETURNS "public"."transfer_control_fees"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  caller_id uuid := private.ensure_branch_manager();
+  normalized_currency text := upper(trim(coalesce(p_currency, '')));
+  updated_row public.transfer_control_fees;
+begin
+  if normalized_currency not in ('EUR', 'USD', 'CAD', 'CHF', 'GBP') then
+    raise exception 'INVALID_CURRENCY' using errcode = '22023';
+  end if;
+
+  if p_dual_review_fee_minor < 0 or p_escalation_fee_minor < 0 or p_compliance_fee_minor < 0 or p_final_authorization_fee_minor < 0 then
+    raise exception 'INVALID_FEE_AMOUNT' using errcode = '22023';
+  end if;
+
+  insert into public.transfer_control_fees (
+    currency,
+    dual_review_fee_minor,
+    escalation_fee_minor,
+    compliance_fee_minor,
+    final_authorization_fee_minor,
+    updated_by,
+    updated_at
+  ) values (
+    normalized_currency,
+    p_dual_review_fee_minor,
+    p_escalation_fee_minor,
+    p_compliance_fee_minor,
+    p_final_authorization_fee_minor,
+    caller_id,
+    now()
+  )
+  on conflict (currency) do update set
+    dual_review_fee_minor = excluded.dual_review_fee_minor,
+    escalation_fee_minor = excluded.escalation_fee_minor,
+    compliance_fee_minor = excluded.compliance_fee_minor,
+    final_authorization_fee_minor = excluded.final_authorization_fee_minor,
+    updated_by = caller_id,
+    updated_at = now()
+  returning * into updated_row;
+
+  insert into public.audit_events (
+    actor_id,
+    action,
+    entity_type,
+    entity_id,
+    metadata
+  ) values (
+    caller_id,
+    'branch_manager_update_transfer_control_fees',
+    'transfer_control_fees',
+    null,
+    jsonb_build_object(
+      'currency', normalized_currency,
+      'dualReviewFeeMinor', p_dual_review_fee_minor,
+      'escalationFeeMinor', p_escalation_fee_minor,
+      'complianceFeeMinor', p_compliance_fee_minor,
+      'finalAuthorizationFeeMinor', p_final_authorization_fee_minor
+    )
+  );
+
+  return updated_row;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."update_transfer_control_fees"("p_currency" "text", "p_dual_review_fee_minor" bigint, "p_escalation_fee_minor" bigint, "p_compliance_fee_minor" bigint, "p_final_authorization_fee_minor" bigint) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."update_transfer_control_fees"("p_currency" "text", "p_dual_review_fee_minor" bigint, "p_escalation_fee_minor" bigint, "p_compliance_fee_minor" bigint, "p_final_authorization_fee_minor" bigint, "p_dual_review_fee_mode" "text" DEFAULT 'fixed'::"text", "p_dual_review_fee_rate" numeric DEFAULT 1.00, "p_escalation_fee_mode" "text" DEFAULT 'fixed'::"text", "p_escalation_fee_rate" numeric DEFAULT 1.50, "p_compliance_fee_mode" "text" DEFAULT 'fixed'::"text", "p_compliance_fee_rate" numeric DEFAULT 2.00, "p_final_authorization_fee_mode" "text" DEFAULT 'fixed'::"text", "p_final_authorization_fee_rate" numeric DEFAULT 2.50) RETURNS "public"."transfer_control_fees"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  caller_id uuid := private.ensure_branch_manager();
+  normalized_currency text := upper(trim(coalesce(p_currency, '')));
+  v_dual_mode text := lower(trim(coalesce(p_dual_review_fee_mode, 'fixed')));
+  v_escalation_mode text := lower(trim(coalesce(p_escalation_fee_mode, 'fixed')));
+  v_compliance_mode text := lower(trim(coalesce(p_compliance_fee_mode, 'fixed')));
+  v_final_mode text := lower(trim(coalesce(p_final_authorization_fee_mode, 'fixed')));
+  updated_row public.transfer_control_fees;
+begin
+  if normalized_currency not in ('EUR', 'USD', 'CAD', 'CHF', 'GBP') then
+    raise exception 'INVALID_CURRENCY' using errcode = '22023';
+  end if;
+
+  if p_dual_review_fee_minor < 0 or p_escalation_fee_minor < 0 or p_compliance_fee_minor < 0 or p_final_authorization_fee_minor < 0 then
+    raise exception 'INVALID_FEE_AMOUNT' using errcode = '22023';
+  end if;
+
+  if v_dual_mode not in ('fixed', 'percentage') or
+     v_escalation_mode not in ('fixed', 'percentage') or
+     v_compliance_mode not in ('fixed', 'percentage') or
+     v_final_mode not in ('fixed', 'percentage') then
+    raise exception 'INVALID_FEE_MODE' using errcode = '22023';
+  end if;
+
+  if p_dual_review_fee_rate < 0 or p_escalation_fee_rate < 0 or p_compliance_fee_rate < 0 or p_final_authorization_fee_rate < 0 then
+    raise exception 'INVALID_FEE_RATE' using errcode = '22023';
+  end if;
+
+  insert into public.transfer_control_fees (
+    currency,
+    dual_review_fee_minor,
+    escalation_fee_minor,
+    compliance_fee_minor,
+    final_authorization_fee_minor,
+    dual_review_fee_mode,
+    dual_review_fee_rate,
+    escalation_fee_mode,
+    escalation_fee_rate,
+    compliance_fee_mode,
+    compliance_fee_rate,
+    final_authorization_fee_mode,
+    final_authorization_fee_rate,
+    updated_by,
+    updated_at
+  ) values (
+    normalized_currency,
+    p_dual_review_fee_minor,
+    p_escalation_fee_minor,
+    p_compliance_fee_minor,
+    p_final_authorization_fee_minor,
+    v_dual_mode,
+    p_dual_review_fee_rate,
+    v_escalation_mode,
+    p_escalation_fee_rate,
+    v_compliance_mode,
+    p_compliance_fee_rate,
+    v_final_mode,
+    p_final_authorization_fee_rate,
+    caller_id,
+    now()
+  )
+  on conflict (currency) do update set
+    dual_review_fee_minor = excluded.dual_review_fee_minor,
+    escalation_fee_minor = excluded.escalation_fee_minor,
+    compliance_fee_minor = excluded.compliance_fee_minor,
+    final_authorization_fee_minor = excluded.final_authorization_fee_minor,
+    dual_review_fee_mode = excluded.dual_review_fee_mode,
+    dual_review_fee_rate = excluded.dual_review_fee_rate,
+    escalation_fee_mode = excluded.escalation_fee_mode,
+    escalation_fee_rate = excluded.escalation_fee_rate,
+    compliance_fee_mode = excluded.compliance_fee_mode,
+    compliance_fee_rate = excluded.compliance_fee_rate,
+    final_authorization_fee_mode = excluded.final_authorization_fee_mode,
+    final_authorization_fee_rate = excluded.final_authorization_fee_rate,
+    updated_by = caller_id,
+    updated_at = now()
+  returning * into updated_row;
+
+  insert into public.audit_events (
+    actor_id,
+    action,
+    entity_type,
+    entity_id,
+    metadata
+  ) values (
+    caller_id,
+    'branch_manager_update_transfer_control_fees',
+    'transfer_control_fees',
+    null,
+    jsonb_build_object(
+      'currency', normalized_currency,
+      'dualReviewFeeMinor', p_dual_review_fee_minor,
+      'escalationFeeMinor', p_escalation_fee_minor,
+      'complianceFeeMinor', p_compliance_fee_minor,
+      'finalAuthorizationFeeMinor', p_final_authorization_fee_minor,
+      'dualReviewFeeMode', v_dual_mode,
+      'dualReviewFeeRate', p_dual_review_fee_rate,
+      'escalationFeeMode', v_escalation_mode,
+      'escalationFeeRate', p_escalation_fee_rate,
+      'complianceFeeMode', v_compliance_mode,
+      'complianceFeeRate', p_compliance_fee_rate,
+      'finalAuthorizationFeeMode', v_final_mode,
+      'finalAuthorizationFeeRate', p_final_authorization_fee_rate
+    )
+  );
+
+  return updated_row;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."update_transfer_control_fees"("p_currency" "text", "p_dual_review_fee_minor" bigint, "p_escalation_fee_minor" bigint, "p_compliance_fee_minor" bigint, "p_final_authorization_fee_minor" bigint, "p_dual_review_fee_mode" "text", "p_dual_review_fee_rate" numeric, "p_escalation_fee_mode" "text", "p_escalation_fee_rate" numeric, "p_compliance_fee_mode" "text", "p_compliance_fee_rate" numeric, "p_final_authorization_fee_mode" "text", "p_final_authorization_fee_rate" numeric) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."update_universal_transfer_control_fees"("p_dual_review_fee_minor" bigint, "p_escalation_fee_minor" bigint, "p_compliance_fee_minor" bigint, "p_final_authorization_fee_minor" bigint, "p_dual_review_fee_mode" "text" DEFAULT 'fixed'::"text", "p_dual_review_fee_rate" numeric DEFAULT 1.00, "p_escalation_fee_mode" "text" DEFAULT 'fixed'::"text", "p_escalation_fee_rate" numeric DEFAULT 1.50, "p_compliance_fee_mode" "text" DEFAULT 'fixed'::"text", "p_compliance_fee_rate" numeric DEFAULT 2.00, "p_final_authorization_fee_mode" "text" DEFAULT 'fixed'::"text", "p_final_authorization_fee_rate" numeric DEFAULT 2.50) RETURNS SETOF "public"."transfer_control_fees"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  caller_id uuid := private.ensure_branch_manager();
+  v_dual_mode text := lower(trim(coalesce(p_dual_review_fee_mode, 'fixed')));
+  v_escalation_mode text := lower(trim(coalesce(p_escalation_fee_mode, 'fixed')));
+  v_compliance_mode text := lower(trim(coalesce(p_compliance_fee_mode, 'fixed')));
+  v_final_mode text := lower(trim(coalesce(p_final_authorization_fee_mode, 'fixed')));
+  curr text;
+begin
+  if p_dual_review_fee_minor < 0 or p_escalation_fee_minor < 0 or p_compliance_fee_minor < 0 or p_final_authorization_fee_minor < 0 then
+    raise exception 'INVALID_FEE_AMOUNT' using errcode = '22023';
+  end if;
+
+  if v_dual_mode not in ('fixed', 'percentage') or
+     v_escalation_mode not in ('fixed', 'percentage') or
+     v_compliance_mode not in ('fixed', 'percentage') or
+     v_final_mode not in ('fixed', 'percentage') then
+    raise exception 'INVALID_FEE_MODE' using errcode = '22023';
+  end if;
+
+  if p_dual_review_fee_rate < 0 or p_escalation_fee_rate < 0 or p_compliance_fee_rate < 0 or p_final_authorization_fee_rate < 0 then
+    raise exception 'INVALID_FEE_RATE' using errcode = '22023';
+  end if;
+
+  foreach curr in array array['EUR', 'USD', 'CAD', 'CHF', 'GBP'] loop
+    insert into public.transfer_control_fees (
+      currency,
+      dual_review_fee_minor,
+      escalation_fee_minor,
+      compliance_fee_minor,
+      final_authorization_fee_minor,
+      dual_review_fee_mode,
+      dual_review_fee_rate,
+      escalation_fee_mode,
+      escalation_fee_rate,
+      compliance_fee_mode,
+      compliance_fee_rate,
+      final_authorization_fee_mode,
+      final_authorization_fee_rate,
+      updated_by,
+      updated_at
+    ) values (
+      curr,
+      p_dual_review_fee_minor,
+      p_escalation_fee_minor,
+      p_compliance_fee_minor,
+      p_final_authorization_fee_minor,
+      v_dual_mode,
+      p_dual_review_fee_rate,
+      v_escalation_mode,
+      p_escalation_fee_rate,
+      v_compliance_mode,
+      p_compliance_fee_rate,
+      v_final_mode,
+      p_final_authorization_fee_rate,
+      caller_id,
+      now()
+    )
+    on conflict (currency) do update set
+      dual_review_fee_minor = excluded.dual_review_fee_minor,
+      escalation_fee_minor = excluded.escalation_fee_minor,
+      compliance_fee_minor = excluded.compliance_fee_minor,
+      final_authorization_fee_minor = excluded.final_authorization_fee_minor,
+      dual_review_fee_mode = excluded.dual_review_fee_mode,
+      dual_review_fee_rate = excluded.dual_review_fee_rate,
+      escalation_fee_mode = excluded.escalation_fee_mode,
+      escalation_fee_rate = excluded.escalation_fee_rate,
+      compliance_fee_mode = excluded.compliance_fee_mode,
+      compliance_fee_rate = excluded.compliance_fee_rate,
+      final_authorization_fee_mode = excluded.final_authorization_fee_mode,
+      final_authorization_fee_rate = excluded.final_authorization_fee_rate,
+      updated_by = caller_id,
+      updated_at = now();
+  end loop;
+
+  insert into public.audit_events (
+    actor_id,
+    action,
+    entity_type,
+    entity_id,
+    metadata
+  ) values (
+    caller_id,
+    'branch_manager_update_universal_transfer_control_fees',
+    'transfer_control_fees',
+    null,
+    jsonb_build_object(
+      'scope', 'universal',
+      'dualReviewFeeMinor', p_dual_review_fee_minor,
+      'escalationFeeMinor', p_escalation_fee_minor,
+      'complianceFeeMinor', p_compliance_fee_minor,
+      'finalAuthorizationFeeMinor', p_final_authorization_fee_minor,
+      'dualReviewFeeMode', v_dual_mode,
+      'dualReviewFeeRate', p_dual_review_fee_rate,
+      'escalationFeeMode', v_escalation_mode,
+      'escalationFeeRate', p_escalation_fee_rate,
+      'complianceFeeMode', v_compliance_mode,
+      'complianceFeeRate', p_compliance_fee_rate,
+      'finalAuthorizationFeeMode', v_final_mode,
+      'finalAuthorizationFeeRate', p_final_authorization_fee_rate
+    )
+  );
+
+  return query select * from public.transfer_control_fees order by currency;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."update_universal_transfer_control_fees"("p_dual_review_fee_minor" bigint, "p_escalation_fee_minor" bigint, "p_compliance_fee_minor" bigint, "p_final_authorization_fee_minor" bigint, "p_dual_review_fee_mode" "text", "p_dual_review_fee_rate" numeric, "p_escalation_fee_mode" "text", "p_escalation_fee_rate" numeric, "p_compliance_fee_mode" "text", "p_compliance_fee_rate" numeric, "p_final_authorization_fee_mode" "text", "p_final_authorization_fee_rate" numeric) OWNER TO "postgres";
+
+
 CREATE TABLE IF NOT EXISTS "private"."account_number_configuration" (
     "singleton" boolean DEFAULT true NOT NULL,
     "prefix" "text" NOT NULL,
@@ -10405,39 +10806,6 @@ ALTER TABLE "public"."loan_review_checks" ALTER COLUMN "id" ADD GENERATED ALWAYS
     CACHE 1
 );
 
-
-
-CREATE TABLE IF NOT EXISTS "public"."notifications" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "recipient_id" "uuid" NOT NULL,
-    "title" "text" NOT NULL,
-    "message" "text" NOT NULL,
-    "notification_type" "text" NOT NULL,
-    "read_at" timestamp with time zone,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "action_path" "text",
-    "message_key" "text" NOT NULL,
-    "message_params" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
-    "push_status" "text" DEFAULT 'pending'::"text" NOT NULL,
-    "push_attempts" integer DEFAULT 0 NOT NULL,
-    "push_claim_token" "uuid",
-    "push_claimed_at" timestamp with time zone,
-    "push_sent_at" timestamp with time zone,
-    "push_last_error" "text",
-    CONSTRAINT "notifications_action_path_check" CHECK ((("action_path" IS NULL) OR ((("char_length"("action_path") >= 1) AND ("char_length"("action_path") <= 500)) AND ("action_path" ~~ '/%'::"text") AND ("action_path" !~~ '//%'::"text")))),
-    CONSTRAINT "notifications_message_check" CHECK ((("char_length"("message") >= 1) AND ("char_length"("message") <= 1000))),
-    CONSTRAINT "notifications_message_key_check" CHECK (("message_key" = ANY (ARRAY['generic_info'::"text", 'transfer_submitted'::"text", 'transfer_check_validated'::"text", 'transfer_approved'::"text", 'transfer_completed'::"text", 'transfer_rejected'::"text", 'transfer_failed'::"text", 'loan_submitted'::"text", 'loan_approved'::"text", 'loan_disbursed'::"text", 'loan_rejected'::"text", 'loan_failed'::"text", 'kyc_submitted'::"text", 'kyc_information_requested'::"text", 'kyc_resubmitted'::"text", 'kyc_approved'::"text", 'kyc_rejected'::"text", 'document_available'::"text", 'account_credited'::"text"]))),
-    CONSTRAINT "notifications_message_params_check" CHECK (("jsonb_typeof"("message_params") = 'object'::"text")),
-    CONSTRAINT "notifications_notification_type_check" CHECK (("notification_type" = ANY (ARRAY['info'::"text", 'success'::"text", 'alert'::"text", 'transfer'::"text", 'loan'::"text", 'kyc'::"text"]))),
-    CONSTRAINT "notifications_push_attempts_check" CHECK ((("push_attempts" >= 0) AND ("push_attempts" <= 5))),
-    CONSTRAINT "notifications_push_last_error_check" CHECK ((("push_last_error" IS NULL) OR ("char_length"("push_last_error") <= 1000))),
-    CONSTRAINT "notifications_push_sent_check" CHECK (((("push_status" = 'sent'::"text") AND ("push_sent_at" IS NOT NULL)) OR (("push_status" <> 'sent'::"text") AND ("push_sent_at" IS NULL)))),
-    CONSTRAINT "notifications_push_status_check" CHECK (("push_status" = ANY (ARRAY['pending'::"text", 'sending'::"text", 'sent'::"text", 'skipped'::"text", 'failed'::"text"]))),
-    CONSTRAINT "notifications_title_check" CHECK ((("char_length"("title") >= 1) AND ("char_length"("title") <= 160)))
-);
-
-
-ALTER TABLE "public"."notifications" OWNER TO "postgres";
 
 
 CREATE TABLE IF NOT EXISTS "public"."push_subscriptions" (
@@ -10875,6 +11243,11 @@ ALTER TABLE ONLY "public"."transactional_email_outbox"
 
 
 
+ALTER TABLE ONLY "public"."transfer_control_fees"
+    ADD CONSTRAINT "transfer_control_fees_pkey" PRIMARY KEY ("currency");
+
+
+
 ALTER TABLE ONLY "public"."transfer_events"
     ADD CONSTRAINT "transfer_events_pkey" PRIMARY KEY ("id");
 
@@ -11078,6 +11451,7 @@ CREATE INDEX "loan_review_checks_reviewer_id_idx" ON "public"."loan_review_check
 
 
 CREATE INDEX "notifications_push_pending_idx" ON "public"."notifications" USING "btree" ("push_status", "push_claimed_at", "created_at") WHERE (("push_status" = ANY (ARRAY['pending'::"text", 'sending'::"text"])) AND ("push_attempts" < 5));
+
 
 
 CREATE INDEX "notifications_recipient_unread_idx" ON "public"."notifications" USING "btree" ("recipient_id", "created_at" DESC) WHERE ("read_at" IS NULL);
@@ -11440,6 +11814,10 @@ CREATE OR REPLACE TRIGGER "transfer_checks_guard_client_purge_mutation" BEFORE I
 
 
 
+CREATE OR REPLACE TRIGGER "transfer_control_fees_set_updated_at" BEFORE UPDATE ON "public"."transfer_control_fees" FOR EACH ROW EXECUTE FUNCTION "private"."set_updated_at"();
+
+
+
 CREATE OR REPLACE TRIGGER "transfer_enqueue_transactional_email" AFTER INSERT OR UPDATE OF "status" ON "public"."transfer_intents" FOR EACH ROW EXECUTE FUNCTION "private"."enqueue_financial_workflow_email"();
 
 
@@ -11720,6 +12098,11 @@ ALTER TABLE ONLY "public"."transactional_email_outbox"
 
 
 
+ALTER TABLE ONLY "public"."transfer_control_fees"
+    ADD CONSTRAINT "transfer_control_fees_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "public"."staff_members"("user_id") ON DELETE SET NULL;
+
+
+
 ALTER TABLE ONLY "public"."transfer_events"
     ADD CONSTRAINT "transfer_events_actor_id_fkey" FOREIGN KEY ("actor_id") REFERENCES "auth"."users"("id");
 
@@ -11914,6 +12297,13 @@ ALTER TABLE "public"."support_user_identities" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."transactional_email_outbox" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."transfer_control_fees" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "transfer_control_fees_authenticated_select" ON "public"."transfer_control_fees" FOR SELECT TO "authenticated" USING (true);
+
+
+
 ALTER TABLE "public"."transfer_events" ENABLE ROW LEVEL SECURITY;
 
 
@@ -11956,6 +12346,19 @@ REVOKE ALL ON FUNCTION "private"."arm_guarded_client_auth_delete"() FROM PUBLIC;
 
 
 REVOKE ALL ON FUNCTION "private"."audit_event_matches_client"("p_actor_id" "uuid", "p_entity_type" "text", "p_entity_id" "uuid", "p_metadata" "jsonb", "p_target_user_id" "uuid", "p_challenge_id" "uuid") FROM PUBLIC;
+
+
+
+GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."notifications" TO "service_role";
+GRANT SELECT ON TABLE "public"."notifications" TO "authenticated";
+
+
+
+GRANT UPDATE("read_at") ON TABLE "public"."notifications" TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "private"."claim_notification_pushes_internal"("p_limit" integer, "p_recipient_id" "uuid") FROM PUBLIC;
 
 
 
@@ -12358,11 +12761,6 @@ GRANT ALL ON FUNCTION "public"."claim_notification_pushes_for_recipient"("p_reci
 
 
 
-REVOKE ALL ON FUNCTION "public"."complete_notification_push"("p_notification_id" "uuid", "p_claim_token" "uuid", "p_status" "text", "p_error" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."complete_notification_push"("p_notification_id" "uuid", "p_claim_token" "uuid", "p_status" "text", "p_error" "text") TO "service_role";
-
-
-
 REVOKE ALL ON FUNCTION "public"."claim_support_transcript"("p_transcript_id" "uuid", "p_claim_token" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."claim_support_transcript"("p_transcript_id" "uuid", "p_claim_token" "uuid") TO "service_role";
 
@@ -12375,6 +12773,11 @@ GRANT ALL ON FUNCTION "public"."claim_transactional_emails"("p_limit" integer) T
 
 REVOKE ALL ON FUNCTION "public"."claim_transactional_emails_for_recipient"("p_recipient_id" "uuid", "p_limit" integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."claim_transactional_emails_for_recipient"("p_recipient_id" "uuid", "p_limit" integer) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."complete_notification_push"("p_notification_id" "uuid", "p_claim_token" "uuid", "p_status" "text", "p_error" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."complete_notification_push"("p_notification_id" "uuid", "p_claim_token" "uuid", "p_status" "text", "p_error" "text") TO "service_role";
 
 
 
@@ -12586,6 +12989,29 @@ GRANT ALL ON FUNCTION "public"."update_loan_product_settings"("p_currency" "text
 
 
 
+GRANT SELECT ON TABLE "public"."transfer_control_fees" TO "authenticated";
+GRANT ALL ON TABLE "public"."transfer_control_fees" TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."update_transfer_control_fees"("p_currency" "text", "p_dual_review_fee_minor" bigint, "p_escalation_fee_minor" bigint, "p_compliance_fee_minor" bigint, "p_final_authorization_fee_minor" bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."update_transfer_control_fees"("p_currency" "text", "p_dual_review_fee_minor" bigint, "p_escalation_fee_minor" bigint, "p_compliance_fee_minor" bigint, "p_final_authorization_fee_minor" bigint) TO "service_role";
+GRANT ALL ON FUNCTION "public"."update_transfer_control_fees"("p_currency" "text", "p_dual_review_fee_minor" bigint, "p_escalation_fee_minor" bigint, "p_compliance_fee_minor" bigint, "p_final_authorization_fee_minor" bigint) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."update_transfer_control_fees"("p_currency" "text", "p_dual_review_fee_minor" bigint, "p_escalation_fee_minor" bigint, "p_compliance_fee_minor" bigint, "p_final_authorization_fee_minor" bigint, "p_dual_review_fee_mode" "text", "p_dual_review_fee_rate" numeric, "p_escalation_fee_mode" "text", "p_escalation_fee_rate" numeric, "p_compliance_fee_mode" "text", "p_compliance_fee_rate" numeric, "p_final_authorization_fee_mode" "text", "p_final_authorization_fee_rate" numeric) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."update_transfer_control_fees"("p_currency" "text", "p_dual_review_fee_minor" bigint, "p_escalation_fee_minor" bigint, "p_compliance_fee_minor" bigint, "p_final_authorization_fee_minor" bigint, "p_dual_review_fee_mode" "text", "p_dual_review_fee_rate" numeric, "p_escalation_fee_mode" "text", "p_escalation_fee_rate" numeric, "p_compliance_fee_mode" "text", "p_compliance_fee_rate" numeric, "p_final_authorization_fee_mode" "text", "p_final_authorization_fee_rate" numeric) TO "service_role";
+GRANT ALL ON FUNCTION "public"."update_transfer_control_fees"("p_currency" "text", "p_dual_review_fee_minor" bigint, "p_escalation_fee_minor" bigint, "p_compliance_fee_minor" bigint, "p_final_authorization_fee_minor" bigint, "p_dual_review_fee_mode" "text", "p_dual_review_fee_rate" numeric, "p_escalation_fee_mode" "text", "p_escalation_fee_rate" numeric, "p_compliance_fee_mode" "text", "p_compliance_fee_rate" numeric, "p_final_authorization_fee_mode" "text", "p_final_authorization_fee_rate" numeric) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."update_universal_transfer_control_fees"("p_dual_review_fee_minor" bigint, "p_escalation_fee_minor" bigint, "p_compliance_fee_minor" bigint, "p_final_authorization_fee_minor" bigint, "p_dual_review_fee_mode" "text", "p_dual_review_fee_rate" numeric, "p_escalation_fee_mode" "text", "p_escalation_fee_rate" numeric, "p_compliance_fee_mode" "text", "p_compliance_fee_rate" numeric, "p_final_authorization_fee_mode" "text", "p_final_authorization_fee_rate" numeric) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."update_universal_transfer_control_fees"("p_dual_review_fee_minor" bigint, "p_escalation_fee_minor" bigint, "p_compliance_fee_minor" bigint, "p_final_authorization_fee_minor" bigint, "p_dual_review_fee_mode" "text", "p_dual_review_fee_rate" numeric, "p_escalation_fee_mode" "text", "p_escalation_fee_rate" numeric, "p_compliance_fee_mode" "text", "p_compliance_fee_rate" numeric, "p_final_authorization_fee_mode" "text", "p_final_authorization_fee_rate" numeric) TO "service_role";
+GRANT ALL ON FUNCTION "public"."update_universal_transfer_control_fees"("p_dual_review_fee_minor" bigint, "p_escalation_fee_minor" bigint, "p_compliance_fee_minor" bigint, "p_final_authorization_fee_minor" bigint, "p_dual_review_fee_mode" "text", "p_dual_review_fee_rate" numeric, "p_escalation_fee_mode" "text", "p_escalation_fee_rate" numeric, "p_compliance_fee_mode" "text", "p_compliance_fee_rate" numeric, "p_final_authorization_fee_mode" "text", "p_final_authorization_fee_rate" numeric) TO "authenticated";
+
+
+
 GRANT SELECT,INSERT,UPDATE ON TABLE "private"."account_number_configuration" TO "service_role";
 
 
@@ -12638,15 +13064,6 @@ GRANT SELECT ON TABLE "public"."loan_review_checks" TO "authenticated";
 
 
 GRANT UPDATE ON SEQUENCE "public"."loan_review_checks_id_seq" TO "service_role";
-
-
-
-GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."notifications" TO "service_role";
-GRANT SELECT ON TABLE "public"."notifications" TO "authenticated";
-
-
-
-GRANT UPDATE("read_at") ON TABLE "public"."notifications" TO "authenticated";
 
 
 
